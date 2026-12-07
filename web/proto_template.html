@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIDGROOVE amen: prototyp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warsztat muzyka z C64 - konkretnie, z humorem, bez ozdobnikow.
+   IDEA: obudowa C64 z ekranem, na ktorym siedzi sekwencer; pod spodem panele jak gałki syntezatora.
+   PICTURE: dzialajaca siatka 4 x 16 krokow na ciemnym ekranie, z grajaca glowica.
+   COLOUR and TYPE: bez obudowy, ekran #0d0b14, kolory sciezek z palety C64; Silkscreen + Rubik.
+   LAYOUT: tytul, transport, ekran z siatka i edytorem kroku, potem 4 panele; na waskim ekranie wszystko w kolumnie. */
+:root{color-scheme:light dark;--bg:light-dark(#d9cfbd,#17120f);--ink:light-dark(#2a211c,#efe6d8);--soft:light-dark(#6d5d50,#a9998a);--case:light-dark(#c4b69e,#2a221d);--edge:light-dark(#a8977c,#0d0a08);--scr:#0d0b14;--scrink:#d8d2ea;--cap:#4a3a31;--capt:#f3eadc;--fk:#c9b48f;--amen:#e07a5f;--pad:#9ad284;--bass:#8c7ff0;--syn:#70c4d2;--hot:#ff3b22}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(28px,4.6vw,44px)/1.05 Silkscreen,monospace;margin:0 0 6px;text-wrap:balance}
+.lead{margin:0 0 18px;color:var(--soft);max-width:72ch}
+.case{background:var(--case);border-radius:18px;padding:clamp(10px,1.8vw,20px);box-shadow:0 2px 0 var(--edge),0 18px 40px -18px #0008}
+.transport{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:12px}
+.k{appearance:none;border:0;min-width:44px;height:44px;padding:0 14px;border-radius:7px;background:var(--cap);color:var(--capt);font:700 14px Silkscreen,monospace;cursor:pointer;box-shadow:0 4px 0 #2b211b,inset 0 1px 0 #ffffff26;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.k.f{background:var(--fk);color:#2a211c;box-shadow:0 4px 0 #8f7c5a,inset 0 1px 0 #fff6}
+.k.on{background:var(--hot);color:#fff;box-shadow:0 4px 0 #8a1d10}
+.k:active{transform:translateY(3px);box-shadow:0 1px 0 #2b211b}
+.k:focus-visible,.cell:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.tv{display:flex;align-items:center;gap:8px;font-size:14px}
+.tv b{font:700 18px Silkscreen,monospace;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}
+.screen{background:var(--scr);color:var(--scrink);border-radius:10px;padding:clamp(10px,1.6vw,18px);font-family:Silkscreen,monospace;box-shadow:inset 0 0 0 2px #0006}
+.gridwrap{overflow-x:auto;padding-bottom:4px}
+.grid{display:grid;grid-template-columns:64px repeat(16,minmax(34px,1fr));gap:4px;min-width:640px}
+.hd{font-size:11px;color:#6c6c8a;text-align:center}.hd.beat{color:#b8b0d8}
+.lbl{font-size:13px;display:flex;align-items:center;font-weight:700}
+.cell{appearance:none;border:0;height:44px;border-radius:5px;background:#1c1928;color:#0d0b14;font:700 11px/1.05 Silkscreen,monospace;cursor:pointer;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap}
+.cell.b4{background:#26223a}
+.cell small{font:500 10px Rubik,sans-serif;opacity:.85}
+.cell.has{color:#0d0b14}
+.amen .cell.has{background:var(--amen)}.pad .cell.has{background:var(--pad)}.bass .cell.has{background:var(--bass)}.syn .cell.has{background:var(--syn)}
+.cell.ghost{opacity:.55}.cell.stop{background:#3a3550!important;color:#d8d2ea}
+.cell.sel{box-shadow:0 0 0 3px #fff inset}
+.cell.now{outline:2px solid var(--hot);outline-offset:1px}
+.row{display:contents}
+.grid{grid-template-columns:92px repeat(16,minmax(34px,1fr))}
+.lbl{gap:6px;justify-content:space-between;padding-right:4px}
+.div{appearance:none;border:1px solid #3a3550;background:#1c1928;color:var(--scrink);font:700 11px Silkscreen,monospace;height:32px;min-width:34px;border-radius:5px;cursor:pointer;padding:0 4px}
+.bass .cell.tail{background:color-mix(in srgb,var(--bass) 35%,#1c1928)}
+.insp{margin-top:12px;border-top:1px solid #2c2840;padding-top:12px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;min-height:62px;font-size:13px}
+.insp .t{font-size:14px;font-weight:700;margin-right:4px}
+.chip{appearance:none;border:1px solid #3a3550;background:#1c1928;color:var(--scrink);height:36px;min-width:40px;padding:0 10px;border-radius:5px;font:700 12px Silkscreen,monospace;cursor:pointer}
+.chip.on{background:var(--scrink);color:#0d0b14}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:16px}
+.panel{background:var(--case);border-radius:14px;padding:14px 16px;box-shadow:0 2px 0 var(--edge)}
+.panel h2{font:700 16px Silkscreen,monospace;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.panel h2 i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.ctl{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.6em;gap:8px;align-items:center;font-size:14px;min-height:36px}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--cap);height:28px}
+.tog{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.panel .chip{background:var(--cap);color:var(--capt);border-color:#2b211b}
+.panel .chip.on{background:var(--hot);color:#fff;border-color:#8a1d10}
+.help{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px 28px;font-size:15px;color:var(--soft)}
+.help p{margin:0}.help b{color:var(--ink);font-weight:500}
+kbd{font:700 12px Silkscreen,monospace;background:var(--cap);color:var(--capt);padding:1px 5px;border-radius:4px}
+.cost{font-size:13px;color:var(--soft);margin-top:6px}
+@media(prefers-reduced-motion:reduce){.k:active{transform:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>SIDGROOVE: amen</h1>
+  <p class="lead">Prototyp w przeglądarce: tak ma działać wersja na C64. Ograniczenia C64 są zachowane: 3 głosy SID, jeden filtr dla wszystkich, amen 8 kHz w 8 bitach, pady 4 kHz zmiksowane z amenem na jednym głosie. To jeszcze nie jest kod 6502.</p>
+
+  <div class="case">
+    <div class="transport">
+      <button class="k f" id="play" aria-pressed="false">Play</button>
+      <label class="tv">Tempo <input type="range" id="bpm" min="120" max="200" value="170" aria-label="Tempo"><b id="bpmv">170</b></label>
+      <label class="tv">Swing <input type="range" id="swing" min="0" max="40" value="0" aria-label="Swing"><b id="swv">0%</b></label>
+      <button class="k" id="reset">Wzór</button>
+      <button class="k" id="clear">Wyczyść</button>
+    </div>
+    <div class="screen">
+      <div class="gridwrap"><div class="grid" id="grid" role="grid" aria-label="Sekwencer 4 ścieżki x 16 kroków"></div></div>
+      <div class="insp" id="insp" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <section class="panel" aria-label="Sample: głos 3">
+      <h2><i style="background:var(--amen)"></i>Sample (głos 3)</h2>
+      <div id="p-smp"></div>
+      <p class="cost" id="smpinfo"></p>
+    </section>
+    <section class="panel" aria-label="Bas: głos 1">
+      <h2><i style="background:var(--bass)"></i>Bas (głos 1)</h2>
+      <div id="p-bass"></div>
+    </section>
+    <section class="panel" aria-label="Synth: głos 2">
+      <h2><i style="background:var(--syn)"></i>Synth (głos 2)</h2>
+      <div id="p-syn"></div>
+    </section>
+    <section class="panel" aria-label="Filtr">
+      <h2><i style="background:var(--fk)"></i>Filtr (wspólny)</h2>
+      <div id="p-flt"></div>
+      <p class="cost">SID ma jeden filtr. Każdy głos możesz do niego wpiąć albo nie. Obwiednia basu otwiera filtr dla wszystkiego, co przez niego idzie, tak samo jak na C64.</p>
+    </section>
+  </div>
+
+  <div class="help">
+    <p><b>Edycja:</b> kliknij krok, żeby go zaznaczyć, a drugi raz, żeby wstawić albo usunąć. <kbd>←↑↓→</kbd> ruch, <kbd>spacja</kbd> wstaw/usuń, <kbd>+</kbd> <kbd>−</kbd> pół tonu, <kbd>U</kbd> <kbd>J</kbd> oktawa, <kbd>Q</kbd> <kbd>W</kbd> zmiana plastra albo padu, <kbd>G</kbd> ghost, <kbd>K</kbd> <kbd>L</kbd> długość nuty basu, <kbd>P</kbd> play. Przycisk <b>/1</b> przy nazwie ścieżki zmienia dzielnik zegara (/1, /2, /4, /8).</p>
+    <p><b>Amen:</b> na kroku wybierasz plaster i jego wysokość. Plaster gra, aż przerwie go następny. <b>Pad:</b> na kroku wybierasz pad i akord (wysokość). Pad gra w pętli do następnego kroku padu albo do STOP.</p>
+    <p><b>Co jest zgodne z C64:</b> rozdzielczość i częstotliwość sampli, przestrajanie wskaźnikiem 8.8, efekt samplerate, obwiednie SID, LFO i obwiednia filtra liczone 50 razy na sekundę, echo jako powtórzenia nuty na tym samym głosie. <b>Co jest przybliżone:</b> brzmienie samego układu 8580 i jego filtra.</p>
+  </div>
+</main>
+
+<script>
+{
+/* ================= dane ================= */
+const RAW = __SAMPLES__;
+const dec = b => { const s = atob(b), a = new Int16Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) - 128; return a; };
+const AMEN = RAW.amen.map(x => ({name: x.name, d: dec(x.b64)}));
+const PADS = RAW.pads.map(x => ({name: x.name, d: dec(x.b64)}));
+const PADSUF = {min: 'm', maj: '', drn: '5'};
+const NN = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const nname = n => NN[((n % 12) + 12) % 12] + Math.floor(n / 12);
+const PAD_ROOT = 36;                       // pady nagrane od C3
+const TRK = [['amen', 'AMEN'], ['pad', 'PAD'], ['bass', 'BASS'], ['syn', 'SYNTH']];
+
+const DEFAULT = () => {
+  const amen = Array(16).fill(null), pad = Array(16).fill(null), bass = Array(16).fill(null), syn = Array(16).fill(null);
+  ['BD', null, 'H2', null, 'SD', null, 'H2', 'HS', 'H2', 'HS', 'BD', null, 'S2', null, 'H2', null].forEach((s, i) => {
+    if (s) amen[i] = {s: AMEN.findIndex(a => a.name === s), p: 0, g: [2, 6, 8, 14].includes(i) ? 1 : 0};
+  });
+  pad[0] = {k: 0, p: 0}; pad[8] = {k: 0, p: -5};                        /* Cm, Gm */
+  [[0, 12], [5, 15], [8, 20], [14, 22]].forEach(([i, n]) => bass[i] = {n, len: 1, a: 0, sl: 0});   /* C1 D#1 G#1 A#1 */
+  [[2, 60], [5, 63], [8, 62], [14, 55]].forEach(([i, n]) => syn[i] = {n});                          /* C5 D#5 D5 G4 */
+  return {amen, pad, bass, syn, div: {amen: 1, pad: 8, bass: 4, syn: 1}};
+};
+let P;
+try { P = JSON.parse(localStorage.getItem('sidgroove-amen-pat2')) || DEFAULT(); } catch (e) { P = DEFAULT(); }
+const fixP = () => {
+  if (!P.div) P.div = {amen: 1, pad: 1, bass: 1, syn: 1};
+  P.bass.forEach(c => { if (c && !c.len) c.len = 1; });
+  P.amen.forEach((c, i) => { if (c && c.s >= AMEN.length) P.amen[i] = null; });
+};
+fixP();
+const save = () => { try { localStorage.setItem('sidgroove-amen-pat2', JSON.stringify(P)); } catch (e) {} };
+
+/* parametry (wartosci jak na C64: 0-15, 0-255 itd.) */
+const S = {
+  bpm: 170, swing: 0,
+  amenVol: 8, padVol: 6, crush: 8000, bits: 8, smpFilt: false,
+  bassWave: 'saw', bassDecay: 9, bassS: 6, bassR: 11, bassEnv: 32, bassFilt: true, bassGate: 0.8,
+  synWave: 'pulse', synA: 0, synD: 4, synS: 4, synR: 8, synGate: 0.6,
+  lfoRate: 2.5, lfoDepth: 1600, pwBase: 2048,
+  echoN: 2, echoSteps: 3, echoFade: 0.5, synFilt: false,
+  cut: 50, res: 10, mode: 'LP'
+};
+
+/* ================= silnik ================= */
+const ATT = [2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000, 8000];
+let ctx = null, SR = 44100;
+class Voice {
+  constructor() { this.ph = 0; this.freq = 0; this.wave = 'saw'; this.pw = 2048; this.env = 0; this.st = 2; this.gate = 0; this.ad = 0x09; this.sr = 0x00; this.glideTo = 0; }
+  on() { this.gate = 1; this.st = 0; }
+  off() { this.gate = 0; this.st = 2; }
+  tick() {
+    this.ph += this.freq / SR; if (this.ph >= 1) this.ph -= Math.floor(this.ph);
+    const p = this.ph;
+    const w = this.wave === 'saw' ? 2 * p - 1 : this.wave === 'tri' ? 1 - 4 * Math.abs(p - 0.5) : (p * 4096 >= this.pw ? 1 : -1);
+    const a = ATT[this.ad >> 4], d = ATT[this.ad & 15] * 3, s = (this.sr >> 4) / 15, r = ATT[this.sr & 15] * 3;
+    if (this.st === 0) { this.env += 1000 / (a * SR); if (this.env >= 1) { this.env = 1; this.st = 1; } }
+    else if (this.st === 1) this.env = s + (this.env - s) * Math.exp(-5000 / (d * SR));
+    else this.env *= Math.exp(-5000 / (r * SR));
+    return w * this.env;
+  }
+}
+const vBass = new Voice(), vSyn = new Voice();
+const hz = n => 440 * Math.pow(2, (n - 57) / 12);
+
+/* kanal sampli: 2 strumienie na 8 kHz (pad co drugi takt = 4 kHz), wskazniki 8.8 */
+const smp = {acc: 0, tick: 0, a: null, ap: 0, ainc: 256, alvl: 8, p: null, pp: 0, pinc: 256, held: 0, cacc: 0, out: 0};
+const inc88 = semi => Math.round(256 * Math.pow(2, semi / 12));
+function smpTick() {
+  let a = 0, pv = 0;
+  if (smp.a) {
+    const i = smp.ap >> 8;
+    if (i < smp.a.length) { a = smp.a[i]; smp.ap += smp.ainc; } else smp.a = null;
+  }
+  if (smp.p) {
+    if ((smp.tick & 1) === 0) smp.pp += smp.pinc;
+    pv = smp.p[(smp.pp >> 8) % smp.p.length];
+  }
+  smp.tick++;
+  /* tabele glosnosci (8 poziomow) + suma z nasyceniem, jak na C64 */
+  let m = ((a * Math.min(8, S.amenVol * smp.alvl / 8)) >> 3) + ((pv * S.padVol) >> 3);
+  m = Math.max(-128, Math.min(127, m));
+  const cr = Math.round(256 * S.crush / 8000);
+  if (cr >= 256) smp.held = m; else { smp.cacc += cr; if (smp.cacc >= 256) { smp.cacc -= 256; smp.held = m; } }
+  const mask = (0xff << (8 - S.bits)) & 0xff;
+  smp.out = ((((smp.held + 128) & mask) - 128) + (S.bits < 8 ? (1 << (7 - S.bits)) : 0)) / 128;
+}
+
+/* sekwencer */
+const seq = {step: -1, abs: -1, ts: {amen: -1, pad: -1, bass: -1, syn: -1}, left: 0, echoes: [], frameAcc: 0, lfo: 0, fenv: 0, bassOffAt: 0, synOffAt: 0, slideFrom: null, t: 0};
+const stepLen = i => { const b = SR * 60 / S.bpm / 4, sw = S.swing / 100; return Math.round(i % 2 === 0 ? b * (1 + sw) : b * (1 - sw)); };
+function trigSyn(n, ad, sr) {
+  vSyn.freq = hz(n); vSyn.ad = ad; vSyn.sr = sr; vSyn.on();
+  seq.synOffAt = seq.t + Math.round(avgStep() * P.div.syn * S.synGate * 2);
+}
+const avgStep = () => SR * 60 / S.bpm / 4;
+function doStep() {
+  seq.step = (seq.step + 1) & 15; seq.abs++;
+  const go = {};
+  for (const [t] of TRK) {
+    go[t] = seq.abs % P.div[t] === 0;
+    if (go[t]) seq.ts[t] = (seq.ts[t] + 1) & 15;
+  }
+  if (go.amen) stepAmen(seq.ts.amen);
+  if (go.pad) stepPad(seq.ts.pad);
+  if (go.bass) stepBass(seq.ts.bass);
+  if (go.syn) stepSyn(seq.ts.syn);
+  else stepEcho();
+  seq.echoes = seq.echoes.filter(x => x.at > seq.abs);
+}
+function stepAmen(i) {
+  const am = P.amen[i];
+  if (am) { smp.a = AMEN[am.s].d; smp.ap = 0; smp.ainc = inc88(am.p); smp.alvl = am.g ? 3 : 8; }
+}
+function stepPad(i) {
+  const pd = P.pad[i];
+  if (pd) { if (pd.stop) smp.p = null; else { smp.p = PADS[pd.k].d; smp.pp = 0; smp.pinc = inc88(pd.p); } }
+}
+function stepBass(i) {
+  const b = P.bass[i];
+  if (b) {
+    vBass.wave = S.bassWave === 'pulse' ? 'pulse' : 'saw'; vBass.pw = 2048;
+    if (seq.bassSlide && vBass.gate) { vBass.glideTo = hz(b.n); }
+    else { vBass.freq = hz(b.n); vBass.glideTo = 0; vBass.ad = S.bassDecay; vBass.sr = (S.bassS << 4) | S.bassR; vBass.on(); }
+    vBass.sr = (S.bassS << 4) | S.bassR;
+    seq.fenv = S.bassEnv * (b.a ? 1.6 : 1);
+    /* dlugosc nuty w krokach tej sciezki; slide trzyma bramke do nastepnej nuty */
+    const len = b.len || 1, dl = avgStep() * P.div.bass;
+    seq.bassSlide = !!b.sl;
+    seq.bassOffAt = seq.t + Math.round(dl * (len - 1 + S.bassGate)) + (b.sl ? Math.round(dl * 0.6) : 0);
+  }
+}
+function stepSyn(i) {
+  const sy = P.syn[i];
+  if (sy) {
+    seq.echoes = [];
+    trigSyn(sy.n, (S.synA << 4) | S.synD, (S.synS << 4) | S.synR);
+    for (let k = 1; k <= S.echoN; k++) {
+      const lvl = Math.round(S.synS * Math.pow(S.echoFade, k)) || 1;
+      seq.echoes.push({at: seq.abs + k * S.echoSteps * P.div.syn, n: sy.n, lvl});
+    }
+  } else stepEcho();
+}
+function stepEcho() {
+  const e = seq.echoes.find(x => x.at === seq.abs);
+  if (e) trigSyn(e.n, 0x00, (e.lvl << 4) | S.synR);
+}
+function frameTick() {                    /* 50 Hz, jak przerwanie na C64 */
+  seq.lfo += S.lfoRate / 50; if (seq.lfo >= 1) seq.lfo -= 1;
+  const tri = 1 - 4 * Math.abs(seq.lfo - 0.5);
+  vSyn.wave = S.synWave; vSyn.pw = Math.max(64, Math.min(4032, S.pwBase + tri * S.lfoDepth));
+  seq.fenv -= seq.fenv / 4; if (seq.fenv < 4) seq.fenv = 0;
+  if (vBass.glideTo) { vBass.freq += (vBass.glideTo - vBass.freq) * 0.35; }
+}
+/* filtr: SVF, odciecie ~ jak rejestr 11-bitowy */
+const flt = {low: 0, band: 0};
+let playing = false;
+function render(out, n) {
+  const routing = {b: S.bassFilt, s: S.synFilt, m: S.smpFilt};
+  for (let i = 0; i < n; i++) {
+    if (playing) {
+      if (--seq.left <= 0) { doStep(); seq.left = stepLen(seq.step); }
+      if (seq.t === seq.bassOffAt) vBass.off();
+      if (seq.t === seq.synOffAt) vSyn.off();
+      seq.t++;
+    }
+    seq.frameAcc += 50 / SR; if (seq.frameAcc >= 1) { seq.frameAcc -= 1; frameTick(); }
+    smp.acc += 8000 / SR; while (smp.acc >= 1) { smp.acc -= 1; smpTick(); }
+    const b = vBass.tick() * 0.9, s = vSyn.tick() * 0.75, m = smp.out;
+    let dry = 0, fin = 0;
+    if (routing.b) fin += b; else dry += b;
+    if (routing.s) fin += s; else dry += s;
+    if (routing.m) fin += m; else dry += m;
+    const cut = Math.min(255, S.cut + seq.fenv);
+    const F = 2 * Math.sin(Math.PI * Math.min(30 + cut * 8 * 5.8, SR / 6) / SR);
+    const q = 1 / (0.7 + S.res / 15 * 2.6);
+    const high = fin - flt.low - q * flt.band;
+    flt.band += F * high; flt.low += F * flt.band;
+    const f = S.mode === 'LP' ? flt.low : S.mode === 'BP' ? flt.band : high;
+    out[i] = Math.tanh((dry + f) * 0.42);
+  }
+}
+
+/* ================= audio ================= */
+let nextT = 0, timer = 0;
+function pump() {
+  const now = ctx.currentTime;
+  if (nextT < now + 0.02) nextT = now + 0.04;
+  while (nextT < now + 0.11) {
+    const len = 1024, buf = ctx.createBuffer(1, len, SR);
+    render(buf.getChannelData(0), len);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(nextT);
+    nextT += len / SR;
+  }
+}
+async function ensureAudio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    SR = ctx.sampleRate;
+    timer = setInterval(pump, 20);
+  }
+  await ctx.resume();
+}
+const playBtn = document.getElementById('play');
+async function togglePlay() {
+  try { await ensureAudio(); } catch (e) { playBtn.textContent = 'Brak dźwięku'; return; }
+  playing = !playing;
+  if (playing) { seq.step = -1; seq.abs = -1; seq.left = 0; seq.echoes = []; for (const [t] of TRK) seq.ts[t] = -1; }
+  else { vBass.off(); vSyn.off(); smp.a = null; smp.p = null; }
+  playBtn.textContent = playing ? 'Stop' : 'Play';
+  playBtn.classList.toggle('on', playing);
+  playBtn.setAttribute('aria-pressed', playing);
+}
+playBtn.addEventListener('click', togglePlay);
+
+/* ================= siatka ================= */
+const grid = document.getElementById('grid');
+let sel = {t: 'amen', i: 0};
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+function cellLabel(t, c) {
+  if (!c) return '';
+  if (t === 'amen') return esc(AMEN[c.s].name) + (c.p ? `<small>${c.p > 0 ? '+' : ''}${c.p}</small>` : '');
+  if (t === 'pad') return c.stop ? 'STOP' : esc(nname(PAD_ROOT + c.p).replace(/\d+$/, '') + PADSUF[PADS[c.k].name]) + `<small>${esc(PADS[c.k].name)}</small>`;
+  if (t === 'bass') { const f = [c.len > 1 ? '×' + c.len : '', c.a ? 'acc' : '', c.sl ? 'sld' : ''].filter(Boolean).join(' '); return esc(nname(c.n)) + (f ? `<small>${f}</small>` : ''); }
+  return esc(nname(c.n));
+}
+function buildGrid() {
+  let h = '<div></div>' + Array.from({length: 16}, (_, i) => `<div class="hd${i % 4 ? '' : ' beat'}">${i % 4 ? '·' : i / 4 + 1}</div>`).join('');
+  for (const [t, name] of TRK) {
+    h += `<div class="row ${t}" role="row"><div class="lbl" style="color:var(--${t})">${name}<button class="div" data-div="${t}" aria-label="Dzielnik zegara ${name}"></button></div>`;
+    for (let i = 0; i < 16; i++) h += `<button class="cell${i % 4 ? '' : ' b4'}" data-t="${t}" data-i="${i}" role="gridcell"></button>`;
+    h += '</div>';
+  }
+  grid.innerHTML = h;
+}
+function paint() {
+  for (const b of grid.querySelectorAll('.div')) b.textContent = '/' + P.div[b.dataset.div];
+  const tail = new Set();
+  P.bass.forEach((c, i) => { if (c) for (let k = 1; k < (c.len || 1); k++) { const j = (i + k) & 15; if (P.bass[j]) break; tail.add(j); } });
+  for (const b of grid.querySelectorAll('.cell[data-t="bass"]')) b.classList.toggle('tail', tail.has(+b.dataset.i));
+  for (const b of grid.querySelectorAll('.cell')) {
+    const t = b.dataset.t, i = +b.dataset.i, c = P[t][i];
+    b.innerHTML = cellLabel(t, c);
+    b.classList.toggle('has', !!c);
+    b.classList.toggle('ghost', !!(c && c.g));
+    b.classList.toggle('stop', !!(c && c.stop));
+    b.classList.toggle('sel', sel.t === t && sel.i === i);
+    b.setAttribute('aria-label', `${t} krok ${i + 1}: ${c ? b.textContent : 'pusty'}`);
+  }
+  inspector();
+}
+let lastNow = -2;
+function playhead() {
+  const key = playing ? TRK.map(([t]) => seq.ts[t]).join(',') : '';
+  if (key !== lastNow) {
+    grid.querySelectorAll('.cell.now').forEach(b => b.classList.remove('now'));
+    if (playing) for (const [t] of TRK) if (seq.ts[t] >= 0) grid.querySelector(`.cell[data-t="${t}"][data-i="${seq.ts[t]}"]`).classList.add('now');
+    lastNow = key;
+  }
+  requestAnimationFrame(playhead);
+}
+
+/* edycja */
+const memo = {amen: {s: 0, p: 0, g: 0}, pad: {k: 0, p: 0}, bass: {n: 24, len: 1, a: 0, sl: 0}, syn: {n: 55}};
+function toggleCell() {
+  const {t, i} = sel, c = P[t][i];
+  if (c) { if (!c.stop) memo[t] = {...c}; P[t][i] = null; }
+  else P[t][i] = {...memo[t]};
+  save(); paint();
+}
+function edit(fn) {
+  const {t, i} = sel, c = P[t][i];
+  if (!c || c.stop) return;
+  fn(c, t); memo[t] = {...c}; save(); paint();
+}
+const semi = d => edit((c, t) => {
+  if (t === 'amen' || t === 'pad') c.p = Math.max(-12, Math.min(12, c.p + d));
+  else c.n = Math.max(t === 'bass' ? 12 : 24, Math.min(84, c.n + d));
+});
+const kind = d => edit((c, t) => {
+  if (t === 'amen') c.s = (c.s + d + AMEN.length) % AMEN.length;
+  if (t === 'pad') c.k = (c.k + d + PADS.length) % PADS.length;
+});
+function inspector() {
+  const {t, i} = sel, c = P[t][i], el = document.getElementById('insp');
+  let h = `<span class="t">${esc(TRK.find(x => x[0] === t)[1])} · krok ${i + 1}</span>`;
+  if (!c) h += `<button class="chip" data-a="toggle">Wstaw</button>` + (t === 'pad' ? `<button class="chip" data-a="stop">STOP padu</button>` : '');
+  else if (c.stop) h += `<span>Pad cichnie na tym kroku.</span><button class="chip" data-a="toggle">Usuń</button>`;
+  else {
+    if (t === 'amen') h += AMEN.map((a, k) => `<button class="chip${c.s === k ? ' on' : ''}" data-a="s" data-v="${k}">${esc(a.name)}</button>`).join('');
+    if (t === 'pad') h += PADS.map((a, k) => `<button class="chip${c.k === k ? ' on' : ''}" data-a="k" data-v="${k}">${esc(a.name)}</button>`).join('');
+    const val = (t === 'amen' || t === 'pad') ? `${c.p > 0 ? '+' : ''}${c.p} pt` + (t === 'pad' ? ` (${esc(nname(PAD_ROOT + c.p).replace(/\d+$/, '') + PADSUF[PADS[c.k].name])})` : '') : esc(nname(c.n));
+    h += `<button class="chip" data-a="d" data-v="-12">-8va</button><button class="chip" data-a="d" data-v="-1">−</button><b style="min-width:5.5em;text-align:center">${val}</b><button class="chip" data-a="d" data-v="1">+</button><button class="chip" data-a="d" data-v="12">+8va</button>`;
+    if (t === 'amen') h += `<button class="chip${c.g ? ' on' : ''}" data-a="g">Ghost</button>`;
+    if (t === 'bass') h += `<span>Długość</span><button class="chip" data-a="len" data-v="-1">−</button><b style="min-width:4.5em;text-align:center">${c.len} ${c.len === 1 ? 'krok' : c.len < 5 ? 'kroki' : 'kroków'}</b><button class="chip" data-a="len" data-v="1">+</button><button class="chip${c.a ? ' on' : ''}" data-a="acc">Akcent</button><button class="chip${c.sl ? ' on' : ''}" data-a="sl">Slide</button>`;
+    h += `<button class="chip" data-a="toggle">Usuń</button>`;
+  }
+  el.innerHTML = h;
+}
+document.getElementById('insp').addEventListener('click', ev => {
+  const b = ev.target.closest('.chip'); if (!b) return;
+  const a = b.dataset.a, v = +b.dataset.v;
+  if (a === 'toggle') return toggleCell();
+  if (a === 'stop') { P.pad[sel.i] = {stop: true}; save(); return paint(); }
+  if (a === 'd') return semi(v);
+  edit(c => { if (a === 'len') c.len = Math.max(1, Math.min(16, (c.len || 1) + v)); if (a === 's') c.s = v; if (a === 'k') c.k = v; if (a === 'g') c.g = c.g ? 0 : 1; if (a === 'acc') c.a = c.a ? 0 : 1; if (a === 'sl') c.sl = c.sl ? 0 : 1; });
+});
+grid.addEventListener('click', ev => {
+  const d = ev.target.closest('.div');
+  if (d) { const t = d.dataset.div, o = [1, 2, 4, 8]; P.div[t] = o[(o.indexOf(P.div[t]) + 1) % 4]; save(); return paint(); }
+  const b = ev.target.closest('.cell'); if (!b) return;
+  const t = b.dataset.t, i = +b.dataset.i;
+  if (sel.t === t && sel.i === i) toggleCell(); else { sel = {t, i}; paint(); }
+});
+document.addEventListener('keydown', ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|SELECT/.test(ev.target.tagName)) return;
+  const ti = TRK.findIndex(x => x[0] === sel.t);
+  const k = ev.key;
+  const act = {
+    ArrowLeft: () => { sel.i = (sel.i + 15) & 15; paint(); }, ArrowRight: () => { sel.i = (sel.i + 1) & 15; paint(); },
+    ArrowUp: () => { sel.t = TRK[Math.max(0, ti - 1)][0]; paint(); }, ArrowDown: () => { sel.t = TRK[Math.min(3, ti + 1)][0]; paint(); },
+    ' ': toggleCell, '+': () => semi(1), '=': () => semi(1), '-': () => semi(-1),
+    u: () => semi(12), j: () => semi(-12), q: () => kind(-1), w: () => kind(1),
+    g: () => edit((c, t) => { if (t === 'amen') c.g = c.g ? 0 : 1; }),
+    k: () => edit((c, t) => { if (t === 'bass') c.len = Math.max(1, c.len - 1); }),
+    l: () => edit((c, t) => { if (t === 'bass') c.len = Math.min(16, c.len + 1); }),
+    p: togglePlay, F1: togglePlay, Delete: () => { if (P[sel.t][sel.i]) toggleCell(); }, Backspace: () => { if (P[sel.t][sel.i]) toggleCell(); }
+  }[k.length === 1 ? k.toLowerCase() : k];
+  if (act) { ev.preventDefault(); act(); }
+});
+
+/* ================= panele ================= */
+function slider(id, label, min, max, step, fmt) {
+  return `<label class="ctl"><span>${label}</span><input type="range" data-k="${id}" min="${min}" max="${max}" step="${step}" value="${S[id]}"><output data-o="${id}">${fmt(S[id])}</output></label>`;
+}
+function chips(id, opts) {
+  return `<div class="tog" role="group">${opts.map(([v, l]) => `<button class="chip${S[id] === v ? ' on' : ''}" data-k="${id}" data-v="${v}">${l}</button>`).join('')}</div>`;
+}
+const FMT = {};
+const def = (box, items) => {
+  document.getElementById(box).innerHTML = items.map(it => {
+    if (it[0] === 'chips') return chips(it[1], it[2]);
+    FMT[it[0]] = it[5];
+    return slider(...it);
+  }).join('');
+};
+const pct = v => Math.round(v * 100) + '%';
+def('p-smp', [
+  ['amenVol', 'Głośność amen', 0, 8, 1, v => v + '/8'],
+  ['padVol', 'Głośność pad', 0, 8, 1, v => v + '/8'],
+  ['crush', 'Samplerate', 1000, 8000, 250, v => (v / 1000).toFixed(v % 1000 ? 2 : 0) + ' kHz'],
+  ['bits', 'Bity', 1, 8, 1, v => v + ' bit'],
+  ['chips', 'smpFilt', [[false, 'Bez filtra'], [true, 'Przez filtr']]]
+]);
+def('p-bass', [
+  ['chips', 'bassWave', [['saw', 'Piła'], ['pulse', 'Kwadrat']]],
+  ['bassDecay', 'Decay', 0, 12, 1, v => v],
+  ['bassS', 'Sustain', 0, 15, 1, v => v],
+  ['bassR', 'Release', 0, 12, 1, v => v],
+  ['bassGate', 'Bramka', 0.2, 1, 0.1, v => pct(v) + ' kroku'],
+  ['bassEnv', 'Obw. filtra', 0, 160, 8, v => v],
+  ['chips', 'bassFilt', [[true, 'Przez filtr'], [false, 'Bez filtra']]]
+]);
+def('p-syn', [
+  ['chips', 'synWave', [['pulse', 'Puls'], ['saw', 'Piła'], ['tri', 'Trójkąt']]],
+  ['synD', 'Decay', 0, 15, 1, v => v], ['synS', 'Sustain', 0, 15, 1, v => v], ['synR', 'Release', 0, 15, 1, v => v],
+  ['lfoRate', 'LFO tempo', 0.2, 12, 0.1, v => v.toFixed(1) + ' Hz'],
+  ['lfoDepth', 'LFO → PWM', 0, 1950, 50, v => Math.round(v / 19.5) + '%'],
+  ['echoN', 'Echo: ilość', 0, 4, 1, v => v],
+  ['echoSteps', 'Echo: odstęp', 1, 6, 1, v => v + '/16'],
+  ['echoFade', 'Echo: wygas.', 0.2, 0.9, 0.05, pct],
+  ['chips', 'synFilt', [[false, 'Bez filtra'], [true, 'Przez filtr']]]
+]);
+def('p-flt', [
+  ['chips', 'mode', [['LP', 'Dolnoprzep.'], ['BP', 'Pasmowy'], ['HP', 'Górnoprzep.']]],
+  ['cut', 'Cutoff', 0, 255, 1, v => v], ['res', 'Rezonans', 0, 15, 1, v => v]
+]);
+const info = () => { document.getElementById('smpinfo').textContent = `Amen i pad dzielą jeden głos SID. Na C64: amen 8 kHz, pad 4 kHz, efektywnie teraz ${(S.crush / 1000).toFixed(2)} kHz w ${S.bits} bitach.`; };
+document.querySelector('.panels').addEventListener('input', ev => {
+  const k = ev.target.dataset.k; if (!k) return;
+  S[k] = +ev.target.value;
+  document.querySelector(`output[data-o="${k}"]`).textContent = FMT[k](S[k]); info();
+});
+document.querySelector('.panels').addEventListener('click', ev => {
+  const b = ev.target.closest('.chip[data-k]'); if (!b) return;
+  const k = b.dataset.k, raw = b.dataset.v, v = raw === 'true' ? true : raw === 'false' ? false : raw;
+  S[k] = v;
+  b.parentElement.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === b));
+});
+const bpm = document.getElementById('bpm'), sw = document.getElementById('swing');
+bpm.addEventListener('input', () => { S.bpm = +bpm.value; document.getElementById('bpmv').textContent = S.bpm; });
+sw.addEventListener('input', () => { S.swing = +sw.value; document.getElementById('swv').textContent = S.swing + '%'; });
+document.getElementById('reset').addEventListener('click', () => { P = DEFAULT(); save(); paint(); });
+document.getElementById('clear').addEventListener('click', () => { P = {amen: Array(16).fill(null), pad: Array(16).fill(null), bass: Array(16).fill(null), syn: Array(16).fill(null), div: P.div}; save(); paint(); });
+
+buildGrid(); paint(); info(); requestAnimationFrame(playhead);
+window.__test = {S, P: () => P, seq, smp, render: n => { const a = new Float32Array(n); render(a, n); return a; }, setPlaying: v => { playing = v; }};
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIDGROOVE na C64</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warsztatowy, zabawowy - domowy komputer z lat 80. na biurku muzyka.
+   IDEA: obudowa "chlebaka" z monitorem; strona zachowuje sie jak wlaczony C64.
+   PICTURE: dzialajacy ekran C64 z groovebox'em w brazowej ramce + klawisze jak kapsle.
+   COLOUR and TYPE: bez obudowy, brazowe kapsle, monitor czarny; Silkscreen + Rubik.
+   LAYOUT: ekran duzy po lewej, klawiatura po prawej; ponizej 820px jedno pod drugim. */
+:root{color-scheme:light dark;--bg:light-dark(#d9cfbd,#17120f);--ink:light-dark(#2a211c,#efe6d8);--soft:light-dark(#6d5d50,#a9998a);--case:light-dark(#c4b69e,#2a221d);--cap:#4a3a31;--capt:#f3eadc;--fk:#c9b48f;--edge:light-dark(#a8977c,#0d0a08)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,5vw,46px)/1.05 Silkscreen,monospace;margin:0 0 6px;letter-spacing:.02em;text-wrap:balance}
+.lead{margin:0 0 22px;color:var(--soft);max-width:68ch}
+.rig{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(16px,2.4vw,28px);align-items:start}
+.monitor{background:var(--case);border-radius:18px;padding:clamp(10px,1.8vw,22px);box-shadow:0 2px 0 var(--edge),0 18px 40px -18px #0008;position:relative}
+.glass{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:384/272;box-shadow:inset 0 0 0 2px #0006}
+#scr{width:100%;height:100%;display:block;image-rendering:pixelated}
+.glass::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0000001f 2px 3px),radial-gradient(120% 90% at 50% 40%,#0000 60%,#0007)}
+.power{position:absolute;inset:0;display:grid;place-items:center;background:#000c;z-index:2;border:0;color:#fff;cursor:pointer;font:700 clamp(16px,2.6vw,22px) Silkscreen,monospace;width:100%}
+.power span{display:inline-flex;gap:12px;align-items:center;padding:14px 22px;border:2px solid #fff;border-radius:6px}
+.power[hidden]{display:none}
+.under{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--soft);flex-wrap:wrap}
+.led{display:inline-block;width:9px;height:9px;border-radius:50%;background:#5a1a12;margin-right:6px;vertical-align:1px}
+.led.on{background:#ff3b22;box-shadow:0 0 8px #ff3b22}
+.keys{background:var(--case);border-radius:18px;padding:16px;box-shadow:0 2px 0 var(--edge),0 18px 40px -18px #0008}
+.grp{margin-bottom:12px}.grp:last-child{margin-bottom:0}
+.grp h2{font:500 13px Rubik,sans-serif;margin:0 0 6px;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.k{appearance:none;border:0;min-width:44px;height:44px;padding:0 10px;border-radius:7px;background:var(--cap);color:var(--capt);font:700 14px Silkscreen,monospace;cursor:pointer;box-shadow:0 4px 0 #2b211b,inset 0 1px 0 #ffffff26;touch-action:manipulation;user-select:none;-webkit-user-select:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.k small{font:500 10px Rubik,sans-serif;opacity:.75;margin-top:3px}
+.k.f{background:var(--fk);color:#2a211c;box-shadow:0 4px 0 #8f7c5a,inset 0 1px 0 #fff6}
+.k.wide{flex:1 1 120px}
+.k:active,.k.down{transform:translateY(3px);box-shadow:0 1px 0 #2b211b}
+.k:focus-visible,.power:focus-visible{outline:3px solid #ff3b22;outline-offset:2px}
+.arrows{display:grid;grid-template-columns:repeat(3,44px);gap:6px}
+.arrows .k:nth-child(1){grid-area:1/2}.arrows .k:nth-child(2){grid-area:2/1}.arrows .k:nth-child(3){grid-area:2/2}.arrows .k:nth-child(4){grid-area:2/3}
+.notes{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px 28px;font-size:15px;color:var(--soft)}
+.notes p{margin:0}
+.notes b{color:var(--ink);font-weight:500}
+@media(max-width:820px){.rig{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.k:active,.k.down{transform:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>SIDGROOVE</h1>
+  <p class="lead">Groovebox na Commodore 64. W przeglądarce chodzi ten sam plik <code>sidgroove.prg</code>, który działa na prawdziwym C64: kod 6502 wykonuje emulator, a dźwięk to przybliżony model układu SID.</p>
+
+  <div class="rig">
+    <section>
+      <div class="monitor">
+        <div class="glass">
+          <canvas id="scr" width="384" height="272" aria-label="Ekran C64"></canvas>
+          <button class="power" id="power"><span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l12 7-12 7z" fill="currentColor"/></svg>Włącz C64</span></button>
+        </div>
+      </div>
+      <div class="under">
+        <span><i class="led" id="led"></i><span id="stat">Wyłączony</span></span>
+        <span>Kliknij ekran, potem graj z klawiatury albo przyciskami.</span>
+      </div>
+    </section>
+
+    <aside class="keys" id="keys" aria-label="Klawisze C64"></aside>
+  </div>
+
+  <div class="notes">
+    <p><b>Klawiatura komputera działa jak klawiatura C64:</b> strzałki, spacja, + i −, F1 albo P, litery i cyfry 1–5. Przytrzymany klawisz się powtarza, więc trzymając V płynnie otwierasz filtr.</p>
+    <p><b>Trzy głosy SID:</b> perkusja dzieli głos 1 (kick ma pierwszeństwo przed snare, a snare przed hatem). Bas idzie przez filtr z obwiednią, a akord to arpeggio z PWM.</p>
+    <p><b>To nie VICE:</b> procesor jest emulowany wiernie, ale SID, VIC i KERNAL są uproszczone, a czcionka jest własna. Prawdziwe brzmienie daje VICE (<code>x64sc sidgroove.prg</code>) albo C64.</p>
+  </div>
+</main>
+
+<script>
+{
+const PRG = Uint8Array.from(atob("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AAgQCAgCBgUAgREREREREACBQYGBgYGAAIGBgAA4FA4KBwUFANAauKiYiIAA8PDwAAADBwAEBwoHDQ4DDQkODQEKExQPEBAMARkDLQMjBC0EIwUtBi0GIwctByMBLQEjAi0WJzlLX3SKobrU8A4tTnGWvucUQnSp4BtanOIte88nhehRwTe0OMRZ951OCtCigW1ncImy7TucE6BFAtrO4BFk2nY5JkCJBLScwCPItOtyTIASCGg5gEWQaNbjmQAkEP8BAQEBAQEBAQEBAQICAgICAgIDAwMDAwQEBAQFBQUGBgYHBwgICQkKCgsMDQ0ODxAREhMUFRcYGhsdHyAiJCcpKy4xNDc6PkFFSU5SV1xiaG51fIOLk5ylr7nE0N3q+P8AKFB4oMjwGEBokLjgCDBYgKjQ+CBIcJjABAQEBAQEBAUFBQUFBQYGBgYGBgYHBwcHByAgEwkEBxIPDxYFICAgICAgKiADNjQgBxIPDxYFAg8YICogIBYwLjEgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAIQDSAwMDAgICATFwkOByAwMDAgICADFRQgMDAwICAgEgUTIDAwMCAFDhYgMDAwICAgAwgPEgQgDQkOICAgDg8UBSAtLS0gICATFA8QICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDEgICAgICAgMiAgICAgICAzICAgICAgIDQgICAgICAgICALCQMLICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgEw4BEgUgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAgBFCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICACARMTICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAwgPEgQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgBwwPEyAxIBcTEA8MDhk6IAsJAwsgPiATDgESBSA+IAgBFCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICALFRITDxIZIBIVAwggICAgICAgExABAwoBIBcMLxcZDCAgICAgICAgKyAtICAgICAOFRQBICAgICAgIBUgCiAgICAPCxQBFwEgICAgICAgIAYxLxAgICAgEAwBGS8TFA8QICAxLTUgICAgDRUUBSAgICAgICAgICAaIBggICAgIBQFDRAPICAgICAgEyAgICAgIBMXCQ4HICAgICAgICAgAyAWICAgICADFRQPBgYgICAgIAIgDiAgICASBRoPDgEOEyAgICAgIAUgICAgICAgDwIXLgYJDBQSASANICAgICAgBBUSLw0PDAwgICAgICALICAgICAgIAMaGRMDIBMDCQUaCwUgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAADwAAAAAAfAEoCmAAAAAAAAD/AAAAAAAAAAAAAAAAAAAAAAAAAAAhOQAAAAAAAAAAAAAAAAABAAAAAAAAAQEAAQAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAQAAAAEAAAAAAAAAAQEhACEtACEAKyEAJAAfACEoAAA5AAAAADkAADkAAAA0AA=="), c => c.charCodeAt(0));
+const OPT = {"105":["adc","imm"],"101":["adc","zp"],"117":["adc","zpx"],"109":["adc","abs"],"125":["adc","absx"],"121":["adc","absy"],"97":["adc","indx"],"113":["adc","indy"],"41":["and","imm"],"37":["and","zp"],"53":["and","zpx"],"45":["and","abs"],"61":["and","absx"],"57":["and","absy"],"33":["and","indx"],"49":["and","indy"],"10":["asl","acc"],"6":["asl","zp"],"22":["asl","zpx"],"14":["asl","abs"],"30":["asl","absx"],"144":["bcc","rel"],"176":["bcs","rel"],"240":["beq","rel"],"48":["bmi","rel"],"208":["bne","rel"],"16":["bpl","rel"],"80":["bvc","rel"],"112":["bvs","rel"],"36":["bit","zp"],"44":["bit","abs"],"0":["brk","imp"],"24":["clc","imp"],"216":["cld","imp"],"88":["cli","imp"],"184":["clv","imp"],"201":["cmp","imm"],"197":["cmp","zp"],"213":["cmp","zpx"],"205":["cmp","abs"],"221":["cmp","absx"],"217":["cmp","absy"],"193":["cmp","indx"],"209":["cmp","indy"],"224":["cpx","imm"],"228":["cpx","zp"],"236":["cpx","abs"],"192":["cpy","imm"],"196":["cpy","zp"],"204":["cpy","abs"],"198":["dec","zp"],"214":["dec","zpx"],"206":["dec","abs"],"222":["dec","absx"],"202":["dex","imp"],"136":["dey","imp"],"73":["eor","imm"],"69":["eor","zp"],"85":["eor","zpx"],"77":["eor","abs"],"93":["eor","absx"],"89":["eor","absy"],"65":["eor","indx"],"81":["eor","indy"],"230":["inc","zp"],"246":["inc","zpx"],"238":["inc","abs"],"254":["inc","absx"],"232":["inx","imp"],"200":["iny","imp"],"76":["jmp","abs"],"108":["jmp","ind"],"32":["jsr","abs"],"169":["lda","imm"],"165":["lda","zp"],"181":["lda","zpx"],"173":["lda","abs"],"189":["lda","absx"],"185":["lda","absy"],"161":["lda","indx"],"177":["lda","indy"],"162":["ldx","imm"],"166":["ldx","zp"],"182":["ldx","zpy"],"174":["ldx","abs"],"190":["ldx","absy"],"160":["ldy","imm"],"164":["ldy","zp"],"180":["ldy","zpx"],"172":["ldy","abs"],"188":["ldy","absx"],"74":["lsr","acc"],"70":["lsr","zp"],"86":["lsr","zpx"],"78":["lsr","abs"],"94":["lsr","absx"],"234":["nop","imp"],"9":["ora","imm"],"5":["ora","zp"],"21":["ora","zpx"],"13":["ora","abs"],"29":["ora","absx"],"25":["ora","absy"],"1":["ora","indx"],"17":["ora","indy"],"72":["pha","imp"],"8":["php","imp"],"104":["pla","imp"],"40":["plp","imp"],"42":["rol","acc"],"38":["rol","zp"],"54":["rol","zpx"],"46":["rol","abs"],"62":["rol","absx"],"106":["ror","acc"],"102":["ror","zp"],"118":["ror","zpx"],"110":["ror","abs"],"126":["ror","absx"],"64":["rti","imp"],"96":["rts","imp"],"233":["sbc","imm"],"229":["sbc","zp"],"245":["sbc","zpx"],"237":["sbc","abs"],"253":["sbc","absx"],"249":["sbc","absy"],"225":["sbc","indx"],"241":["sbc","indy"],"56":["sec","imp"],"248":["sed","imp"],"120":["sei","imp"],"133":["sta","zp"],"149":["sta","zpx"],"141":["sta","abs"],"157":["sta","absx"],"153":["sta","absy"],"129":["sta","indx"],"145":["sta","indy"],"134":["stx","zp"],"150":["stx","zpy"],"142":["stx","abs"],"132":["sty","zp"],"148":["sty","zpx"],"140":["sty","abs"],"170":["tax","imp"],"168":["tay","imp"],"186":["tsx","imp"],"138":["txa","imp"],"154":["txs","imp"],"152":["tya","imp"]};
+const GETIN = 0xffe4, IRQ_END = 0xea31;
+
+/* ---------- CPU 6502 ---------- */
+const DEC = [];
+for (const k in OPT) DEC[+k] = OPT[k];
+const FC = 1, FZ = 2, FI = 4, FD = 8, FB = 16, FU = 32, FV = 64, FN = 128;
+let mem, sidReg = new Uint8Array(32);
+const cpu = {a: 0, x: 0, y: 0, sp: 0xfd, p: FU | FI, pc: 0};
+const rd = a => { a &= 0xffff; return (a === 0xd019 || a === 0xdc0d || a === 0xdd0d) ? 0 : mem[a]; };
+const wr = (a, v) => { a &= 0xffff; v &= 0xff; mem[a] = v; if (a >= 0xd400 && a <= 0xd41f) sidReg[a - 0xd400] = v; };
+const rdw = a => rd(a) | (rd(a + 1) << 8);
+const push = v => { mem[0x100 + cpu.sp] = v & 0xff; cpu.sp = (cpu.sp - 1) & 0xff; };
+const pull = () => { cpu.sp = (cpu.sp + 1) & 0xff; return mem[0x100 + cpu.sp]; };
+const nz = v => { v &= 0xff; cpu.p = (cpu.p & ~(FN | FZ)) | (v & FN) | (v ? 0 : FZ); return v; };
+const fl = (f, on) => { cpu.p = on ? (cpu.p | f) : (cpu.p & ~f); };
+function ea(mode) {
+  const pc = cpu.pc;
+  switch (mode) {
+    case 'imm': case 'rel': cpu.pc += 1; return pc;
+    case 'zp': cpu.pc += 1; return rd(pc);
+    case 'zpx': cpu.pc += 1; return (rd(pc) + cpu.x) & 0xff;
+    case 'zpy': cpu.pc += 1; return (rd(pc) + cpu.y) & 0xff;
+    case 'abs': cpu.pc += 2; return rdw(pc);
+    case 'absx': cpu.pc += 2; return (rdw(pc) + cpu.x) & 0xffff;
+    case 'absy': cpu.pc += 2; return (rdw(pc) + cpu.y) & 0xffff;
+    case 'ind': { cpu.pc += 2; const p = rdw(pc); return rd(p) | (rd((p & 0xff00) | ((p + 1) & 0xff)) << 8); }
+    case 'indx': { cpu.pc += 1; const z = (rd(pc) + cpu.x) & 0xff; return rd(z) | (rd((z + 1) & 0xff) << 8); }
+    case 'indy': { cpu.pc += 1; const z = rd(pc); return ((rd(z) | (rd((z + 1) & 0xff) << 8)) + cpu.y) & 0xffff; }
+  }
+}
+function adc(v) {
+  const r = cpu.a + v + (cpu.p & FC);
+  fl(FV, (~(cpu.a ^ v) & (cpu.a ^ r) & 0x80) !== 0);
+  fl(FC, r > 0xff);
+  cpu.a = nz(r);
+}
+const cmp = (r, v) => { fl(FC, r - v >= 0); nz(r - v); };
+function step() {
+  const op = rd(cpu.pc), d = DEC[op];
+  if (!d) throw new Error('nielegalny opkod $' + op.toString(16) + ' @ $' + cpu.pc.toString(16));
+  const [mn, mode] = d;
+  cpu.pc = (cpu.pc + 1) & 0xffff;
+  const e = (mode === 'imp' || mode === 'acc') ? -1 : ea(mode);
+  switch (mn) {
+    case 'lda': cpu.a = nz(rd(e)); break;
+    case 'ldx': cpu.x = nz(rd(e)); break;
+    case 'ldy': cpu.y = nz(rd(e)); break;
+    case 'sta': wr(e, cpu.a); break;
+    case 'stx': wr(e, cpu.x); break;
+    case 'sty': wr(e, cpu.y); break;
+    case 'adc': adc(rd(e)); break;
+    case 'sbc': adc(rd(e) ^ 0xff); break;
+    case 'and': cpu.a = nz(cpu.a & rd(e)); break;
+    case 'ora': cpu.a = nz(cpu.a | rd(e)); break;
+    case 'eor': cpu.a = nz(cpu.a ^ rd(e)); break;
+    case 'cmp': cmp(cpu.a, rd(e)); break;
+    case 'cpx': cmp(cpu.x, rd(e)); break;
+    case 'cpy': cmp(cpu.y, rd(e)); break;
+    case 'bit': { const v = rd(e); fl(FZ, !(cpu.a & v)); fl(FN, v & FN); fl(FV, v & FV); break; }
+    case 'asl': case 'lsr': case 'rol': case 'ror': {
+      let v = e < 0 ? cpu.a : rd(e); const c = cpu.p & FC;
+      if (mn === 'asl') { fl(FC, v & 0x80); v = (v << 1) & 0xff; }
+      else if (mn === 'lsr') { fl(FC, v & 1); v >>= 1; }
+      else if (mn === 'rol') { fl(FC, v & 0x80); v = ((v << 1) | c) & 0xff; }
+      else { fl(FC, v & 1); v = (v >> 1) | (c ? 0x80 : 0); }
+      nz(v); if (e < 0) cpu.a = v; else wr(e, v); break;
+    }
+    case 'inc': wr(e, nz(rd(e) + 1)); break;
+    case 'dec': wr(e, nz(rd(e) - 1)); break;
+    case 'inx': cpu.x = nz(cpu.x + 1); break;
+    case 'iny': cpu.y = nz(cpu.y + 1); break;
+    case 'dex': cpu.x = nz(cpu.x - 1); break;
+    case 'dey': cpu.y = nz(cpu.y - 1); break;
+    case 'tax': cpu.x = nz(cpu.a); break;
+    case 'tay': cpu.y = nz(cpu.a); break;
+    case 'txa': cpu.a = nz(cpu.x); break;
+    case 'tya': cpu.a = nz(cpu.y); break;
+    case 'tsx': cpu.x = nz(cpu.sp); break;
+    case 'txs': cpu.sp = cpu.x; break;
+    case 'pha': push(cpu.a); break;
+    case 'php': push(cpu.p | FB | FU); break;
+    case 'pla': cpu.a = nz(pull()); break;
+    case 'plp': cpu.p = (pull() & ~FB) | FU; break;
+    case 'clc': fl(FC, 0); break; case 'sec': fl(FC, 1); break;
+    case 'cli': fl(FI, 0); break; case 'sei': fl(FI, 1); break;
+    case 'cld': fl(FD, 0); break; case 'sed': fl(FD, 1); break;
+    case 'clv': fl(FV, 0); break; case 'nop': break;
+    case 'jmp': cpu.pc = e; break;
+    case 'jsr': { const r = (cpu.pc - 1) & 0xffff; push(r >> 8); push(r); cpu.pc = e; break; }
+    case 'rts': { const lo = pull(); cpu.pc = (((pull() << 8) | lo) + 1) & 0xffff; break; }
+    case 'rti': { cpu.p = (pull() & ~FB) | FU; const lo = pull(); cpu.pc = (pull() << 8) | lo; break; }
+    case 'brk': throw new Error('BRK');
+    default: {
+      const p = cpu.p, c = {bcc: !(p & FC), bcs: p & FC, beq: p & FZ, bne: !(p & FZ), bmi: p & FN, bpl: !(p & FN), bvc: !(p & FV), bvs: p & FV}[mn];
+      const off = rd(e);
+      if (c) cpu.pc = (cpu.pc + (off & 0x80 ? off - 256 : off)) & 0xffff;
+    }
+  }
+}
+
+/* ---------- mini C64: GETIN + IRQ ---------- */
+const keyBuf = [];
+function reset() {
+  mem = new Uint8Array(65536);
+  mem.set(PRG.subarray(2), PRG[0] | (PRG[1] << 8));
+  sidReg.fill(0);
+  Object.assign(cpu, {a: 0, x: 0, y: 0, sp: 0xfd, p: FU | FI, pc: 0x080d});
+  keyBuf.length = 0;
+  sid.reset();
+}
+function rtsTrap() { const lo = pull(); cpu.pc = (((pull() << 8) | lo) + 1) & 0xffff; }
+function runFrame() {
+  let n = 0;
+  while (cpu.pc !== GETIN) { step(); if (++n > 300000) throw new Error('petla glowna utknela'); }
+  cpu.a = keyBuf.length ? keyBuf.shift() : 0; nz(cpu.a); rtsTrap();
+  if (cpu.p & FI) return;
+  const ret = cpu.pc;
+  push(ret >> 8); push(ret); push(cpu.p); cpu.p |= FI;
+  push(cpu.a); push(cpu.x); push(cpu.y);
+  cpu.pc = mem[0x314] | (mem[0x315] << 8);
+  n = 0;
+  while (cpu.pc !== IRQ_END) { step(); if (++n > 100000) throw new Error('IRQ utknelo'); }
+  cpu.y = pull(); cpu.x = pull(); cpu.a = pull(); cpu.p = pull();
+  const lo = pull(); cpu.pc = (pull() << 8) | lo;
+}
+
+/* ---------- przyblizony SID ---------- */
+const ATT = [2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000, 8000];
+const sid = {
+  v: [], low: 0, band: 0,
+  reset() { this.v = [0, 1, 2].map(() => ({ph: 0, env: 0, st: 2, gate: 0, nz: 0, lb: 0})); this.low = this.band = 0; },
+  render(out, off, n, sr) {
+    const r = sidReg, routing = r[0x17] & 7;
+    const cut = ((r[0x16] << 3) | (r[0x15] & 7));
+    const F = 2 * Math.sin(Math.PI * Math.min(30 + cut * 5.8, sr / 6) / sr);
+    const Qi = 1 / (0.7 + (r[0x17] >> 4) / 15 * 2.5);
+    const vs = this.v.map((v, i) => {
+      const b = i * 7, ctrl = r[b + 4], ad = r[b + 5], s = r[b + 6];
+      if (ctrl & 8) v.ph = 0;
+      const g = ctrl & 1;
+      if (g && !v.gate) v.st = 0;
+      if (!g) v.st = 2;
+      v.gate = g;
+      return {v, ctrl, inc: ((r[b] | (r[b + 1] << 8)) * 985248) / sr, pw: (r[b + 2] | (r[b + 3] << 8)) & 0xfff,
+        as: 1 / (ATT[ad >> 4] / 1000 * sr), dk: Math.exp(-5 / (3 * ATT[ad & 15] / 1000 * sr)),
+        rk: Math.exp(-5 / (3 * ATT[s & 15] / 1000 * sr)), sus: (s >> 4) / 15, filt: routing & (1 << i)};
+    });
+    for (let i = 0; i < n; i++) {
+      let dry = 0, fin = 0;
+      for (const o of vs) {
+        const v = o.v, c = o.ctrl;
+        if (!(c & 8)) v.ph = (v.ph + o.inc) % 16777216;
+        const a12 = v.ph / 4096;
+        let w;
+        if (c & 0x10) { const t = a12 * 2; w = t < 4096 ? t : 8191 - t; }
+        else if (c & 0x20) w = a12;
+        else if (c & 0x40) w = a12 >= o.pw ? 4095 : 0;
+        else if (c & 0x80) { const bit = (v.ph >> 19) & 1; if (bit !== v.lb) { v.lb = bit; v.nz = Math.random() * 4095; } w = v.nz; }
+        else w = 2048;
+        if (v.st === 0) { v.env += o.as; if (v.env >= 1) { v.env = 1; v.st = 1; } }
+        else if (v.st === 1) v.env = o.sus + (v.env - o.sus) * o.dk;
+        else v.env *= o.rk;
+        const s = (w - 2048) / 2048 * v.env;
+        if (o.filt) fin += s; else dry += s;
+      }
+      const high = fin - this.low - Qi * this.band;
+      this.band += F * high; this.low += F * this.band;
+      const vol = (r[0x18] & 15) / 15;
+      out[off + i] = Math.tanh((dry + this.low) * 0.42 * vol);
+    }
+  }
+};
+
+/* ---------- ekran ---------- */
+const PAL = ['#000000', '#ffffff', '#68372b', '#70a4b2', '#6f3d86', '#588d43', '#352879', '#b8c76f',
+  '#6f4f25', '#433900', '#9a6759', '#444444', '#6c6c6c', '#9ad284', '#6c5eb5', '#959595']
+  .map(h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)));
+const G = {
+  1: '3C66667E666666', 2: '7C66667C66667C', 3: '3C66606060663C', 4: '786C6666666C78', 5: '7E60607C60607E',
+  6: '7E60607C606060', 7: '3C66606E66663E', 8: '6666667E666666', 9: '3C18181818183C', 10: '1E0C0C0C0C6C38',
+  11: '666C7870786C66', 12: '6060606060607E', 13: '63777F6B636363', 14: '66767E7E6E6666', 15: '3C66666666663C',
+  16: '7C66667C606060', 17: '3C666666663C0E', 18: '7C66667C786C66', 19: '3C66603C06663C', 20: '7E181818181818',
+  21: '6666666666663C', 22: '66666666663C18', 23: '6363636B7F7763', 24: '66663C183C6666', 25: '6666663C181818',
+  26: '7E060C1830607E', 48: '3C666E7666663C', 49: '1838181818187E', 50: '3C66060C30607E', 51: '3C66061C06663C',
+  52: '0C1C3C6C7E0C0C', 53: '7E607C0606663C', 54: '3C66607C66663C', 55: '7E660C18181818', 56: '3C66663C66663C',
+  57: '3C66663E06663C', 45: '0000007E000000', 43: '0018187E181800', 42: '00663CFF3C6600', 46: '00000000001818',
+  47: '00030C1830C000', 62: '30180C060C1830', 60: '0C18306030180C', 58: '00181800181800', 44: '00000000181830',
+  40: '0C18303030180C', 41: '30180C0C0C1830', 81: '003C7E7E7E7E3C', 87: '003C664242663C', 30: '183C7E18181818'
+};
+const FONT = [];
+for (let c = 0; c < 128; c++) {
+  const h = G[c] || '';
+  FONT[c] = Array.from({length: 8}, (_, y) => parseInt(h.substr(y * 2, 2) || '00', 16));
+}
+const cv = document.getElementById('scr'), cx = cv.getContext('2d');
+const img = cx.createImageData(384, 272);
+function draw() {
+  const d = img.data, bg = PAL[mem[0xd021] & 15], bd = PAL[mem[0xd020] & 15];
+  for (let y = 0; y < 272; y++) for (let x = 0; x < 384; x++) {
+    let col = bd;
+    const sx = x - 32, sy = y - 36;
+    if (sx >= 0 && sx < 320 && sy >= 0 && sy < 200) {
+      const i = (sy >> 3) * 40 + (sx >> 3), code = mem[0x400 + i];
+      let bits = FONT[code & 0x7f][sy & 7];
+      if (code & 0x80) bits ^= 0xff;
+      col = (bits & (0x80 >> (sx & 7))) ? PAL[mem[0xd800 + i] & 15] : bg;
+    }
+    const o = (y * 384 + x) * 4;
+    d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+  }
+  cx.putImageData(img, 0, 0);
+}
+
+/* ---------- petla: zegar z Web Audio ---------- */
+let ctx = null, nextT = 0, timer = 0, running = false;
+const led = document.getElementById('led'), stat = document.getElementById('stat');
+function pump() {
+  if (!running) return;
+  const sr = ctx.sampleRate, spf = Math.round(sr / 50), now = ctx.currentTime;
+  if (nextT < now + 0.02) nextT = now + 0.05;
+  try {
+    while (nextT < now + 0.12) {
+      const frames = 2, buf = ctx.createBuffer(1, spf * frames, sr), ch = buf.getChannelData(0);
+      for (let f = 0; f < frames; f++) { runFrame(); sid.render(ch, f * spf, spf, sr); }
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.connect(ctx.destination); src.start(nextT);
+      nextT += buf.duration;
+    }
+  } catch (err) { running = false; stat.textContent = 'Błąd emulacji: ' + err.message; led.classList.remove('on'); }
+}
+function frameLoop() { if (mem) draw(); requestAnimationFrame(frameLoop); }
+
+async function powerOn() {
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+  } catch (e) { stat.textContent = 'Dźwięk niedostępny w tej przeglądarce'; return; }
+  reset();
+  running = true; nextT = 0;
+  clearInterval(timer); timer = setInterval(pump, 20); pump();
+  document.getElementById('power').hidden = true;
+  led.classList.add('on');
+  stat.textContent = 'Włączony: naciśnij F1 albo PLAY';
+  cv.tabIndex = 0; cv.focus();
+}
+document.getElementById('power').addEventListener('click', powerOn);
+
+/* ---------- klawisze ---------- */
+const send = code => { if (running && keyBuf.length < 10) keyBuf.push(code); };
+const MAP = {ArrowUp: 0x91, ArrowDown: 0x11, ArrowLeft: 0x9d, ArrowRight: 0x1d, ' ': 0x20, '+': 0x2b, '=': 0x2b, '-': 0x2d, F1: 0x85};
+document.addEventListener('keydown', ev => {
+  if (!running || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  let c = MAP[ev.key];
+  if (c === undefined && ev.key.length === 1) {
+    const u = ev.key.toUpperCase().charCodeAt(0);
+    if ((u >= 0x41 && u <= 0x5a) || (u >= 0x31 && u <= 0x35)) c = u;
+  }
+  if (c === undefined) return;
+  ev.preventDefault();
+  send(c);
+});
+
+const PAD = [
+  ['Transport', [['F1', 0x85, 'play/stop', 'f wide']]],
+  ['Kursor i edycja', 'arrows'],
+  ['', [['SPACJA', 0x20, 'wł/wył', 'wide'], ['+', 0x2b, 'pół tonu'], ['−', 0x2d, 'pół tonu'], ['U', 0x55, 'oktawa+'], ['J', 0x4a, 'oktawa−'], ['K', 0x4b, 'czyść']]],
+  ['Tempo i groove', [['Z', 0x5a, 'bpm−', '', 1], ['X', 0x58, 'bpm+', '', 1], ['S', 0x53, 'swing'], ['M', 0x4d, 'dur/moll']]],
+  ['Filtr basu', [['C', 0x43, 'cut−', '', 1], ['V', 0x56, 'cut+', '', 1], ['B', 0x42, 'res−', '', 1], ['N', 0x4e, 'res+', '', 1], ['E', 0x45, 'obwiednia']]],
+  ['Wycisz ścieżkę', [['1', 0x31, 'kick'], ['2', 0x32, 'snare'], ['3', 0x33, 'hat'], ['4', 0x34, 'bas'], ['5', 0x35, 'akord']]]
+];
+const ARROWS = [['▲', 0x91], ['◀', 0x9d], ['▼', 0x11], ['▶', 0x1d]];
+const esc = s => String(s).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
+const btn = ([l, c, sub = '', cls = '', rep = 0]) =>
+  `<button class="k ${cls}" data-c="${c}" data-r="${rep}" aria-label="${esc(l + ' ' + sub)}">${esc(l)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+document.getElementById('keys').innerHTML = PAD.map(([h, items]) =>
+  `<div class="grp">${h ? `<h2>${esc(h)}</h2>` : ''}${items === 'arrows'
+    ? `<div class="arrows">${ARROWS.map(a => btn([a[0], a[1], '', '', 1])).join('')}</div>`
+    : `<div class="row">${items.map(btn).join('')}</div>`}</div>`).join('');
+let rpt = 0;
+const stopRpt = () => { clearTimeout(rpt); clearInterval(rpt); document.querySelectorAll('.k.down').forEach(b => b.classList.remove('down')); };
+document.getElementById('keys').addEventListener('pointerdown', ev => {
+  const b = ev.target.closest('.k'); if (!b) return;
+  ev.preventDefault();
+  if (!running) { powerOn(); return; }
+  const c = +b.dataset.c; send(c); b.classList.add('down');
+  stopRpt(); b.classList.add('down');
+  if (b.dataset.r === '1') rpt = setTimeout(() => { rpt = setInterval(() => send(c), 70); }, 350);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => document.addEventListener(t, stopRpt));
+document.getElementById('keys').addEventListener('keydown', ev => {
+  const b = ev.target.closest('.k');
+  if (b && (ev.key === 'Enter') && running) { ev.preventDefault(); send(+b.dataset.c); }
+});
+
+/* ekran startowy przed wlaczeniem */
+mem = new Uint8Array(65536);
+mem[0xd020] = 14; mem[0xd021] = 6;
+const msg = ['', ' **** sidgroove ready ****', '', ' kliknij wlacz c64'];
+msg.forEach((t, r) => [...t].forEach((ch, i) => {
+  const o = ch.charCodeAt(0), sc = (o >= 97 && o <= 122) ? o - 96 : o;
+  mem[0x400 + (r + 1) * 40 + i] = sc; mem[0xd800 + (r + 1) * 40 + i] = 14;
+}));
+for (let i = 0; i < 1000; i++) if (!mem[0x400 + i]) mem[0x400 + i] = 32;
+requestAnimationFrame(frameLoop);
+}
+</script>
+</body>
+</html>
